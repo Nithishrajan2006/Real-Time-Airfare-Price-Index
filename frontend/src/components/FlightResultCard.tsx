@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   ExternalLink,
   Loader2,
@@ -293,20 +294,7 @@ export default function FlightResultCard({
           </div>
 
           <div className="flex flex-col gap-1.5 min-w-[164px]">
-            {officialAirlineOption ? (
-              <BookNowControl option={officialAirlineOption} fullWidth />
-            ) : directOfferBookingUrl ? (
-              <a
-                href={directOfferBookingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm py-2 px-4 shadow-sm shadow-[#2563EB]/20 transition-colors whitespace-nowrap"
-                title={`Open official ${offer.airline} booking page in a new tab`}
-              >
-                Book on {offer.airline}
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            ) : isLive && !offer.booking_token ? (
+            {isLive && !offer.booking_token && !directOfferBookingUrl ? (
               <span className="w-full text-center rounded-xl bg-slate-100 border border-[#E1E8F5] text-slate-500 font-semibold text-[11px] py-2 px-3 whitespace-nowrap">
                 Official booking link unavailable
               </span>
@@ -314,18 +302,28 @@ export default function FlightResultCard({
               <button
                 type="button"
                 onClick={handleToggleDeals}
+                aria-expanded={expanded}
                 className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm py-2 px-4 shadow-sm shadow-[#2563EB]/20 transition-colors whitespace-nowrap"
               >
                 {bookingLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : null}
                 {expanded
-                  ? 'Hide Booking Links'
-                  : isLive && offer.booking_token
-                  ? 'Get Booking Link'
+                  ? isLive
+                    ? 'Hide Details'
+                    : 'Hide Booking Links'
+                  : isLive
+                  ? 'Show Details'
                   : group.providerCount > 1
                   ? 'Compare Deals'
                   : 'View Details'}
+                {!bookingLoading &&
+                  isLive &&
+                  (expanded ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  ))}
               </button>
             )}
             {isLive && bookingData && !officialAirlineOption && !directOfferBookingUrl && (
@@ -518,6 +516,25 @@ export default function FlightResultCard({
                     Booking options and prices are shown via Google Flights. Prices may update on the airline or travel partner checkout page.
                   </p>
                 </>
+              ) : directOfferBookingUrl ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-bold text-[#101B3D]">{offer.airline}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB] border border-[#2563EB]/25">
+                      Official Airline
+                    </span>
+                  </div>
+                  <a
+                    href={directOfferBookingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs py-1.5 px-3.5 shadow-sm transition-colors whitespace-nowrap"
+                    title={`Open official ${offer.airline} booking page in a new tab`}
+                  >
+                    Book on {offer.airline}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
