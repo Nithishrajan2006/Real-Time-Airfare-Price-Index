@@ -11,7 +11,12 @@ import type {
   PipelineRunResponse,
 } from '../types/api'
 
-const BASE = '/api'
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+const BASE = RAW_API_BASE
+  ? RAW_API_BASE.endsWith('/api')
+    ? RAW_API_BASE
+    : `${RAW_API_BASE}/api`
+  : '/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
