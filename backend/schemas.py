@@ -84,6 +84,8 @@ class BookingOptionsResponse(BaseModel):
     fetched_at: datetime
     cached: bool = False
     total_options: int = 0
+    has_official_airline_link: bool = False
+    official_airline_provider: Optional[str] = None
     options: List[BookingOption] = Field(default_factory=list)
 
 
@@ -250,6 +252,9 @@ class RouteKPI(BaseModel):
     index_value: float = Field(..., description="Base-100 route sub-index relative to base_period_date")
     pct_change: float = Field(..., description="Percentage change vs base_period_date fare")
     spread_pct: float = Field(default=0.0, description="Intra-day fare dispersion: (max - min) / mean * 100")
+    num_observations: Optional[int] = Field(default=None, description="Deduplicated observations backing this route KPI")
+    collection_dates_count: Optional[int] = Field(default=None, description="Distinct collection dates observed for this route")
+    has_trend_history: Optional[bool] = Field(default=None, description="True only when >= 2 collection dates exist for this route")
 
 
 class SourceBreakdown(BaseModel):
@@ -261,6 +266,10 @@ class SourceBreakdown(BaseModel):
 
 class AnalyticsSummaryResponse(BaseModel):
     computed_at: datetime
+    data_mode: str = Field(
+        default="simulated",
+        description="'live_history', 'simulated', or 'none'",
+    )
     base_period_date: Optional[date] = Field(
         None, description="Actual earliest stored base-period date corresponding to index 100.0"
     )
@@ -271,6 +280,12 @@ class AnalyticsSummaryResponse(BaseModel):
     most_volatile_route: Optional[RouteKPI]
     route_breakdown: List[RouteKPI]
     source_comparison: List[SourceBreakdown]
+    total_observations: Optional[int] = None
+    total_routes: Optional[int] = None
+    total_airlines: Optional[int] = None
+    collection_dates_count: Optional[int] = None
+    routes_with_trend_history: Optional[int] = None
+    period_note: Optional[str] = None
 
 
 # ── Pipeline Run ──────────────────────────────────────────────────────────────

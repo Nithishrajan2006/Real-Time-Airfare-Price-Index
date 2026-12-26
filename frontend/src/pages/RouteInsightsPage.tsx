@@ -36,9 +36,20 @@ export default function RouteInsightsPage({ airports, summary, defaultDate, onEr
       <div className="flex items-start gap-3 px-4 py-3 rounded-2xl bg-[#FFF7F1] border border-[#FF8A3D]/35 text-xs sm:text-sm text-[#7C3508]">
         <AlertTriangle className="w-4 h-4 text-[#FF8A3D] flex-shrink-0 mt-0.5" />
         <p>
-          <span className="font-bold">Historical / Sample Route Data:</span> Route rankings,
-          spreads, and booking-window trends reflect historical data rather than live prices.
-          Select <strong>Search Flights</strong> on any route to check current offers.
+          {summary?.data_mode === 'live_history' ? (
+            <>
+              <span className="font-bold">Live Collected Route Data:</span> Route rankings,
+              spreads, and booking-window trends are calculated strictly from genuine stored live
+              fare observations. Routes with only one collection date are marked as insufficient
+              data. Select <strong>Search Flights</strong> on any route to check current offers.
+            </>
+          ) : (
+            <>
+              <span className="font-bold">Historical / Sample Route Data:</span> Route rankings,
+              spreads, and booking-window trends reflect historical data rather than live prices.
+              Select <strong>Search Flights</strong> on any route to check current offers.
+            </>
+          )}
         </p>
       </div>
 
@@ -53,7 +64,9 @@ export default function RouteInsightsPage({ airports, summary, defaultDate, onEr
           }
           subtitle={
             summary?.cheapest_route
-              ? `${summary.cheapest_route.route.replace('-', ' → ')} · Historical avg`
+              ? `${summary.cheapest_route.route.replace('-', ' → ')} · ${
+                  summary.data_mode === 'live_history' ? 'Live collected avg' : 'Historical avg'
+                }`
               : 'No data'
           }
           icon={<MapPin className="w-5 h-5 text-white" />}
@@ -69,7 +82,9 @@ export default function RouteInsightsPage({ airports, summary, defaultDate, onEr
           }
           subtitle={
             summary?.most_expensive_route
-              ? `${summary.most_expensive_route.route.replace('-', ' → ')} · Historical avg`
+              ? `${summary.most_expensive_route.route.replace('-', ' → ')} · ${
+                  summary.data_mode === 'live_history' ? 'Live collected avg' : 'Historical avg'
+                }`
               : 'No data'
           }
           icon={<TrendingUp className="w-5 h-5 text-white" />}
@@ -112,7 +127,9 @@ export default function RouteInsightsPage({ airports, summary, defaultDate, onEr
           <div>
             <h2 className="text-base font-bold text-[#101B3D]">Route Price Comparison</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Key domestic corridors · Historical averages
+              {summary?.data_mode === 'live_history'
+                ? 'Observed domestic corridors · Live collected averages'
+                : 'Key domestic corridors · Historical averages'}
               {summary?.base_period_date ? ` · Reference ${summary.base_period_date} = 100` : ''}
             </p>
           </div>
@@ -160,19 +177,22 @@ export default function RouteInsightsPage({ airports, summary, defaultDate, onEr
                         ₹{r.avg_fare.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                       </td>
                       <td className="px-4 py-3.5 text-right font-semibold text-slate-700 whitespace-nowrap tabular-nums">
-                        {r.index_value.toFixed(2)}
+                        {r.has_trend_history === false ? '—' : r.index_value.toFixed(2)}
                       </td>
                       <td
                         className={`px-4 py-3.5 text-right font-bold whitespace-nowrap tabular-nums ${
-                          r.pct_change > 5
+                          r.has_trend_history === false
+                            ? 'text-slate-400'
+                            : r.pct_change > 5
                             ? 'text-red-600'
                             : r.pct_change < -5
                             ? 'text-emerald-600'
                             : 'text-[#C25712]'
                         }`}
                       >
-                        {r.pct_change > 0 ? '+' : ''}
-                        {r.pct_change.toFixed(1)}%
+                        {r.has_trend_history === false
+                          ? 'Insufficient data (1 day)'
+                          : `${r.pct_change > 0 ? '+' : ''}${r.pct_change.toFixed(1)}%`}
                       </td>
                       <td className="px-4 py-3.5 text-right text-slate-600 font-medium whitespace-nowrap tabular-nums">
                         {r.spread_pct !== undefined ? `${r.spread_pct.toFixed(1)}%` : '—'}

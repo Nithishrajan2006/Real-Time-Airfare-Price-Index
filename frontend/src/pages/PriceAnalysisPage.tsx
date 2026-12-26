@@ -63,9 +63,19 @@ export default function PriceAnalysisPage({
       <div className="flex items-start gap-3 px-4 py-3 rounded-2xl bg-[#FFF7F1] border border-[#FF8A3D]/35 text-xs sm:text-sm text-[#7C3508]">
         <Info className="w-4 h-4 text-[#FF8A3D] flex-shrink-0 mt-0.5" />
         <p>
-          <span className="font-bold">Historical / Sample Trend Data:</span> Charts and average
-          figures on this page reflect historical trend data rather than live ticket quotes. For
-          current bookable prices, visit{' '}
+          {summary?.data_mode === 'live_history' ? (
+            <>
+              <span className="font-bold">Live Collected Data:</span> Charts and average figures
+              on this page are calculated strictly from genuine stored live fare observations
+              (Google Flights / SerpApi). For current bookable prices, visit{' '}
+            </>
+          ) : (
+            <>
+              <span className="font-bold">Historical / Sample Trend Data:</span> Charts and average
+              figures on this page reflect historical trend data rather than live ticket quotes. For
+              current bookable prices, visit{' '}
+            </>
+          )}
           <Link to="/flights" className="font-bold underline text-[#2563EB] hover:text-[#1D4ED8]">
             Flight Results
           </Link>
@@ -147,7 +157,9 @@ export default function PriceAnalysisPage({
           }
           subtitle={
             summary?.cheapest_route
-              ? `${summary.cheapest_route.route.replace('-', ' → ')} · Historical avg`
+              ? `${summary.cheapest_route.route.replace('-', ' → ')} · ${
+                  summary.data_mode === 'live_history' ? 'Live collected avg' : 'Historical avg'
+                }`
               : 'No data yet'
           }
           icon={<MapPin className="w-5 h-5 text-white" />}
@@ -274,7 +286,7 @@ export default function PriceAnalysisPage({
 
       {/* Source Comparison */}
       {summary?.source_comparison?.length ? (
-        <SourceComparison data={summary.source_comparison} />
+        <SourceComparison data={summary.source_comparison} dataMode={summary.data_mode} />
       ) : null}
     </div>
   )

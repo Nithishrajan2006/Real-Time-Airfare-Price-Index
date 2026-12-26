@@ -167,7 +167,7 @@ export default function IndexChart({
     : `${title} — ${routeDisplayName}`
 
   const headerSubtitle = isComposite
-    ? `${data?.base_period_date ? `Reference ${data.base_period_date} = 100` : 'Reference = 100'} · Overall domestic trend · Historical / Sample Data`
+    ? `${data?.base_period_date ? `Reference ${data.base_period_date} = 100` : 'Reference = 100'} · Overall domestic trend${data ? ` · ${seriesBadge.text}` : ''}`
     : `${data?.base_period_date ? `Reference ${data.base_period_date} = 100` : 'Reference = 100'} · ${origin} → ${destination}${data ? ` · ${seriesBadge.text}` : ''}`
 
   function handleSwap() {
@@ -407,7 +407,9 @@ export default function IndexChart({
             Not Enough History Yet for a Trend Chart
           </p>
           <p className="text-xs text-slate-600 mt-1 max-w-lg">
-            More travel dates are needed before a multi-day trend line can be plotted for this route.
+            {data.data_mode === 'live_history'
+              ? 'More collection dates are needed before a multi-day trend line can be plotted for this route.'
+              : 'More travel dates are needed before a multi-day trend line can be plotted for this route.'}
           </p>
           {latestPoint && (
             <p className="text-xs font-bold text-[#101B3D] mt-3">

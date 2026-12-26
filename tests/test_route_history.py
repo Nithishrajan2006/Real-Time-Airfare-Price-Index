@@ -102,7 +102,15 @@ class TestAllRoutesHistoryEndpoint:
 
     def test_basket_route_live_only_mode_uses_stored_live_rows_only(self, env):
         client, _, _, f0, f1 = env
-        r = client.get("/api/index/history", params={"route": "MAA-DEL", "days": 30, "source_mode": "live"})
+        r = client.get(
+            "/api/index/history",
+            params={
+                "route": "MAA-DEL",
+                "days": 30,
+                "source_mode": "live",
+                "group_by": "departure_date",
+            },
+        )
         assert r.status_code == 200
         d = r.json()
         assert d["data_source"] == "fare_observations_live"

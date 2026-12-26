@@ -41,7 +41,24 @@ function formatFetchedTime(ts?: string | null): string | null {
   })
 }
 
-function BookNowControl({ option }: { option: BookingOption }) {
+function hasValidBookingLink(option: BookingOption): boolean {
+  if (!option.booking_url?.startsWith('https://')) return false
+  if (option.booking_method === 'POST') return Boolean(option.booking_post_data)
+  return option.booking_method === 'GET'
+}
+
+function BookNowControl({
+  option,
+  labelPrefix = 'Book on',
+  fullWidth = false,
+}: {
+  option: BookingOption
+  labelPrefix?: string
+  fullWidth?: boolean
+}) {
+  const label = `${labelPrefix} ${option.provider}`
+  const widthClass = fullWidth ? 'w-full justify-center py-2 px-4 text-sm rounded-xl' : 'py-1.5 px-3.5 text-xs rounded-lg'
+
   if (
     option.booking_method === 'POST' &&
     option.booking_url?.startsWith('https://') &&
@@ -54,17 +71,17 @@ function BookNowControl({ option }: { option: BookingOption }) {
         action={option.booking_url}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-block"
+        className={fullWidth ? 'w-full block' : 'inline-block'}
       >
         {fields.map(([k, v], i) => (
           <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
         ))}
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs py-1.5 px-3.5 shadow-sm transition-colors whitespace-nowrap"
-          title={`Open ${option.provider} booking page in a new tab`}
+          className={`inline-flex items-center gap-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold shadow-sm transition-colors whitespace-nowrap ${widthClass}`}
+          title={`Open official ${option.provider} booking page in a new tab`}
         >
-          Book Now
+          {label}
           <ExternalLink className="w-3 h-3" />
         </button>
       </form>
@@ -77,10 +94,10 @@ function BookNowControl({ option }: { option: BookingOption }) {
         href={option.booking_url}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs py-1.5 px-3.5 shadow-sm transition-colors whitespace-nowrap"
+        className={`inline-flex items-center gap-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold shadow-sm transition-colors whitespace-nowrap ${widthClass}`}
         title={`Open ${option.provider} booking page in a new tab`}
       >
-        Book Now
+        {label}
         <ExternalLink className="w-3 h-3" />
       </a>
     )
@@ -88,7 +105,7 @@ function BookNowControl({ option }: { option: BookingOption }) {
 
   return (
     <span className="text-[11px] font-medium text-slate-400 italic whitespace-nowrap">
-      No direct booking link
+      {option.is_airline ? 'Official booking link unavailable' : 'Booking link unavailable'}
     </span>
   )
 }
@@ -119,6 +136,10 @@ export default function FlightResultCard({
   const fetchedLabel = formatFetchedTime(lastFetchedAt)
   const googleFlightsUrl =
     bookingData?.google_flights_url || offer.google_flights_url || fallbackGoogleFlightsUrl || null
+  const officialAirlineOption =
+    bookingData?.options.find(opt => opt.is_airline && hasValidBookingLink(opt)) ?? null
+  const directOfferBookingUrl =
+    isLive && offer.booking_url?.startsWith('https://') ? offer.booking_url : null
 
   const badgeStyle =
     offer.badge === 'Cheapest'
@@ -271,23 +292,47 @@ export default function FlightResultCard({
             )}
           </div>
 
-          <div className="flex flex-col gap-1.5 min-w-[146px]">
-            <button
-              type="button"
-              onClick={handleToggleDeals}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm py-2 px-4 shadow-sm shadow-[#2563EB]/20 transition-colors whitespace-nowrap"
-            >
-              {bookingLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : null}
-              {expanded
-                ? 'Hide Deals'
-                : isLive && offer.booking_token
-                ? 'View Deals'
-                : group.providerCount > 1
-                ? 'Compare Deals'
-                : 'View Details'}
-            </button>
+          <div className="flex flex-col gap-1.5 min-w-[164px]">
+            {officialAirlineOption ? (
+              <BookNowControl option={officialAirlineOption} fullWidth />
+            ) : directOfferBookingUrl ? (
+              <a
+                href={directOfferBookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm py-2 px-4 shadow-sm shadow-[#2563EB]/20 transition-colors whitespace-nowrap"
+                title={`Open official ${offer.airline} booking page in a new tab`}
+              >
+                Book on {offer.airline}
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            ) : isLive && !offer.booking_token ? (
+              <span className="w-full text-center rounded-xl bg-slate-100 border border-[#E1E8F5] text-slate-500 font-semibold text-[11px] py-2 px-3 whitespace-nowrap">
+                Official booking link unavailable
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleToggleDeals}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm py-2 px-4 shadow-sm shadow-[#2563EB]/20 transition-colors whitespace-nowrap"
+              >
+                {bookingLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : null}
+                {expanded
+                  ? 'Hide Booking Links'
+                  : isLive && offer.booking_token
+                  ? 'Get Booking Link'
+                  : group.providerCount > 1
+                  ? 'Compare Deals'
+                  : 'View Details'}
+              </button>
+            )}
+            {isLive && bookingData && !officialAirlineOption && !directOfferBookingUrl && (
+              <span className="text-center text-[10px] font-semibold text-slate-500">
+                Official booking link unavailable
+              </span>
+            )}
             {isLive && googleFlightsUrl && (
               <a
                 href={googleFlightsUrl}
@@ -432,7 +477,7 @@ export default function FlightResultCard({
                             </span>
                             {opt.is_airline && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] text-[#2563EB] border border-[#2563EB]/25">
-                                Airline Direct
+                                Official Airline
                               </span>
                             )}
                             {opt.is_cheapest && (
@@ -476,7 +521,7 @@ export default function FlightResultCard({
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
-                    Live partner booking links are not available for this flight.
+                    Official booking link unavailable for this flight.
                   </span>
                   {googleFlightsUrl && (
                     <a
@@ -537,12 +582,12 @@ export default function FlightResultCard({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs py-1.5 px-3 transition-colors"
                           >
-                            Book Now
+                            Book on {item.source}
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         ) : (
                           <span className="text-[11px] text-slate-400 italic whitespace-nowrap">
-                            Booking link unavailable (sample)
+                            Official booking link unavailable
                           </span>
                         )}
                       </div>

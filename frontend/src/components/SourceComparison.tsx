@@ -2,17 +2,21 @@ import type { SourceBreakdown } from '../types/api'
 
 interface Props {
   data: SourceBreakdown[]
+  dataMode?: 'live_history' | 'simulated' | 'none'
 }
 
 const SOURCE_COLORS: Record<string, string> = {
-  'IndiGo Direct':    'bg-[#2563EB]',
-  'Air India Direct': 'bg-[#101B3D]',
-  MakeMyTrip:         'bg-[#FF8A3D]',
-  Cleartrip:          'bg-[#22D3EE]',
-  Ixigo:              'bg-[#0EA5E9]',
+  'IndiGo Direct':            'bg-[#2563EB]',
+  'Air India Direct':         'bg-[#101B3D]',
+  MakeMyTrip:                 'bg-[#FF8A3D]',
+  Cleartrip:                  'bg-[#22D3EE]',
+  Ixigo:                      'bg-[#0EA5E9]',
+  'Google Flights (SerpApi)': 'bg-emerald-600',
+  'Amadeus Live API':         'bg-[#2563EB]',
+  'Google Flights (Apify)':   'bg-[#0891B2]',
 }
 
-export default function SourceComparison({ data }: Props) {
+export default function SourceComparison({ data, dataMode }: Props) {
   if (!data.length) return null
 
   const maxPrice = Math.max(...data.map(d => d.avg_price))
@@ -21,7 +25,9 @@ export default function SourceComparison({ data }: Props) {
     <div className="rounded-2xl bg-white border border-[#E1E8F5] p-6 shadow-sm">
       <h3 className="text-base font-bold text-[#101B3D]">Source Price Comparison</h3>
       <p className="text-xs text-slate-500 mt-0.5 mb-4">
-        Stored historical / sample observations
+        {dataMode === 'live_history'
+          ? 'Stored live observations'
+          : 'Stored historical / sample observations'}
       </p>
       <div className="space-y-3.5">
         {data.map(item => {

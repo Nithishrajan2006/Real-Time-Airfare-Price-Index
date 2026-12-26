@@ -159,6 +159,96 @@ class TestSerpApiBookingParsing:
         assert opts[3]["provider"] == "InsecureLinkPartner"
         assert opts[3]["booking_url"] is None
         assert opts[3]["booking_method"] is None
+        assert res["has_official_airline_link"] is True
+        assert res["official_airline_provider"] == "IndiGo"
+
+    def test_official_airline_sorted_first_even_when_ota_is_cheaper(self):
+        payload = {
+            "search_metadata": {"google_flights_url": "https://www.google.com/travel/flights?hl=en"},
+            "booking_options": [
+                {
+                    "together": {
+                        "book_with": "ly.com",
+                        "price": 11280,
+                        "booking_request": {
+                            "url": "https://www.google.com/travel/clk/f",
+                            "post_data": "u=ABtZKS5F5V",
+                        },
+                    }
+                },
+                {
+                    "together": {
+                        "book_with": "Air India",
+                        "price": 11455,
+                        "airline": True,
+                        "booking_request": {
+                            "url": "https://www.google.com/travel/clk/f",
+                            "post_data": "u=ABtZKS5VIf",
+                        },
+                    }
+                },
+                {
+                    "together": {
+                        "book_with": "Cleartrip",
+                        "price": 11765,
+                        "booking_request": {
+                            "url": "https://www.google.com/travel/clk/f",
+                            "post_data": "u=ABtZKS5UV1",
+                        },
+                    }
+                },
+            ],
+        }
+        adapter = SerpApiGoogleFlightsAdapter(
+            api_key=FAKE_KEY,
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+            ),
+        )
+        res = adapter.fetch_booking_options("MAA", "DEL", date(2027, 1, 9), "BT_AI_123")
+        opts = res["options"]
+        # Official airline MUST be first even though ly.com is cheaper
+        assert opts[0]["provider"] == "Air India"
+        assert opts[0]["is_airline"] is True
+        assert opts[0]["is_cheapest"] is False
+        assert opts[0]["price_diff_from_cheapest"] == pytest.approx(175.0)
+        assert opts[0]["booking_post_data"] == "u=ABtZKS5VIf"
+        # Cheapest OTA still accurately flagged as cheapest
+        assert opts[1]["provider"] == "ly.com"
+        assert opts[1]["is_cheapest"] is True
+        assert opts[1]["price_diff_from_cheapest"] == 0.0
+        assert res["has_official_airline_link"] is True
+        assert res["official_airline_provider"] == "Air India"
+
+    def test_no_official_airline_link_when_only_otas_or_insecure(self):
+        payload = {
+            "booking_options": [
+                {
+                    "together": {
+                        "book_with": "ThirdPartyOTA",
+                        "price": 9000,
+                        "booking_request": {"url": "https://ota.example/book"},
+                    }
+                },
+                {
+                    "together": {
+                        "book_with": "IndiGo",
+                        "price": 9200,
+                        "airline": True,
+                        "booking_request": {"url": "http://insecure.example/book"},
+                    }
+                },
+            ]
+        }
+        adapter = SerpApiGoogleFlightsAdapter(
+            api_key=FAKE_KEY,
+            http_client=httpx.Client(
+                transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+            ),
+        )
+        res = adapter.fetch_booking_options("DEL", "BOM", date(2027, 1, 9), "BT_NO_OFF")
+        assert res["has_official_airline_link"] is False
+        assert res["official_airline_provider"] is None
 
 
 class TestBookingOptionsEndpoint:
@@ -218,6 +308,8 @@ class TestBookingOptionsEndpoint:
         d1 = r1.json()
         assert d1["cached"] is False
         assert d1["total_options"] == 1
+        assert d1["has_official_airline_link"] is True
+        assert d1["official_airline_provider"] == "IndiGo"
         assert d1["options"][0]["provider"] == "IndiGo"
 
         r2 = api_client.post("/api/flights/booking-options", json=body)

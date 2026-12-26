@@ -280,7 +280,9 @@ export default function HomePage({
               Airfare Price Snapshot
             </h2>
             <p className="text-xs text-slate-500">
-              Based on historical / sample route data for domestic economy flights
+              {summary?.data_mode === 'live_history'
+                ? 'Based on genuine collected live fare observations'
+                : 'Based on historical / sample route data for domestic economy flights'}
             </p>
           </div>
           <Link

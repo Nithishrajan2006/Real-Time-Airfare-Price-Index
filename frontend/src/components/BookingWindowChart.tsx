@@ -82,7 +82,8 @@ export default function BookingWindowChart({ onError }: Props) {
           <div>
             <h2 className="text-lg font-bold text-[#101B3D]">Booking-Window Fare Curve</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Average fare by advance purchase window · Reference: 14 days = 100 · Historical / Sample Data
+              Average fare by advance purchase window · Reference: 14 days = 100 ·{' '}
+              {data?.data_mode === 'live' ? 'Live Collected Data' : 'Historical / Sample Data'}
             </p>
           </div>
         </div>

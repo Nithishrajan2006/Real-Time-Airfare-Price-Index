@@ -62,6 +62,8 @@ export interface BookingOptionsResponse {
   fetched_at: string
   cached: boolean
   total_options: number
+  has_official_airline_link?: boolean
+  official_airline_provider?: string | null
   options: BookingOption[]
 }
 
@@ -195,6 +197,9 @@ export interface RouteKPI {
   index_value: number
   pct_change: number
   spread_pct?: number
+  num_observations?: number | null
+  collection_dates_count?: number | null
+  has_trend_history?: boolean | null
 }
 
 export interface SourceBreakdown {
@@ -206,6 +211,7 @@ export interface SourceBreakdown {
 
 export interface AnalyticsSummaryResponse {
   computed_at: string
+  data_mode?: 'live_history' | 'simulated' | 'none'
   base_period_date?: string | null
   composite_index: number | null
   index_trend_7d_pct: number | null
@@ -214,6 +220,12 @@ export interface AnalyticsSummaryResponse {
   most_volatile_route: RouteKPI | null
   route_breakdown: RouteKPI[]
   source_comparison: SourceBreakdown[]
+  total_observations?: number | null
+  total_routes?: number | null
+  total_airlines?: number | null
+  collection_dates_count?: number | null
+  routes_with_trend_history?: number | null
+  period_note?: string | null
 }
 
 // ── Pipeline Run ─────────────────────────────────────────────────────────────

@@ -787,6 +787,16 @@ def get_flight_booking_options(payload: BookingOptionsRequest):
         )
 
     options = [BookingOption(**opt) for opt in res["options"]]
+    official_opt = next(
+        (
+            o for o in options
+            if o.is_airline
+            and o.booking_url
+            and o.booking_url.startswith("https://")
+            and o.booking_method in ("POST", "GET")
+        ),
+        None,
+    )
     response = BookingOptionsResponse(
         origin=res["origin"],
         destination=res["destination"],
@@ -796,6 +806,8 @@ def get_flight_booking_options(payload: BookingOptionsRequest):
         fetched_at=res["fetched_at"],
         cached=False,
         total_options=len(options),
+        has_official_airline_link=official_opt is not None,
+        official_airline_provider=official_opt.provider if official_opt else None,
         options=options,
     )
     _BOOKING_OPTIONS_CACHE[cache_key] = (now_mono, response)
@@ -952,17 +964,26 @@ def get_index_history(
         pattern="^(auto|sample|live)$",
         description="Data series filter: 'auto', 'sample' (historical/sample only), or 'live' (stored live only)",
     ),
+    group_by: str = Query(
+        default="collection_date",
+        pattern="^(collection_date|departure_date)$",
+        description="Time axis for live observation series: 'collection_date' (default, DATE(collected_at)) or 'departure_date'",
+    ),
 ):
     """
     Returns historical Airfare Price Index values for:
-    - `route=ALL`: Overall India Composite Laspeyres Index (`daily_price_index`).
+    - `route=ALL`: Overall India Composite Laspeyres Index. Uses `daily_price_index`
+      when populated in `auto`/`sample` mode; otherwise computes a strict live-only
+      matched-route Laspeyres index grouped by `DATE(collected_at)` from genuine
+      `LIVE_SOURCES` rows in `fare_observations`.
     - `route=ORIG-DEST`: Strictly that exact route's observations — never mixing
-      composite data or unrelated routes. Prefers `daily_price_index` for the
-      6 basket routes in `auto`/`sample` mode, otherwise aggregates deduplicated
-      `fare_observations` strictly for that route (keeping live and sample
-      observations strictly separated).
+      composite data or unrelated routes. Live series default to `DATE(collected_at)`
+      and flag `sufficient_for_trend=False` when fewer than 2 collection dates exist.
     """
-    from index_calculation.calculator import get_base_period_info
+    from index_calculation.calculator import (
+        compute_live_index_series,
+        get_base_period_info,
+    )
 
     route = route.upper().strip()
 
@@ -1014,7 +1035,9 @@ def get_index_history(
             else:
                 obs_rows_for_fallback = sample_rows_all if sample_rows_all else live_rows_all
 
-        if is_composite or source_mode in ("auto", "sample"):
+        if (is_composite and source_mode in ("auto", "sample")) or (
+            not is_composite and source_mode in ("auto", "sample")
+        ):
             idx_rows = (
                 db.query(DailyPriceIndex)
                 .filter(
@@ -1107,8 +1130,38 @@ def get_index_history(
             trend_7d_pct=trend_7d,
         )
 
-    # ── Path B: Non-basket route or live-only series from fare_observations ──
-    if is_composite or not obs_rows_for_fallback:
+    # ── Path B1: Composite ALL strict live-only fallback (no daily_price_index) ─
+    if is_composite:
+        if source_mode in ("auto", "live"):
+            live_series = compute_live_index_series(days=days)
+            if live_series["data_points"]:
+                return IndexHistoryResponse(
+                    route=route,
+                    days=days,
+                    base_value=100.0,
+                    base_period_date=live_series["base_period_date"],
+                    data_source=live_series["data_source"],
+                    data_mode=live_series["data_mode"],
+                    num_observations=live_series["num_observations"],
+                    live_observations=live_series["num_observations"],
+                    sample_observations=0,
+                    sufficient_for_trend=live_series["sufficient_for_trend"],
+                    period_series_note=live_series["period_series_note"],
+                    data_points=[IndexDataPoint(**p) for p in live_series["data_points"]],
+                    current_index=live_series["current_index"],
+                    trend_7d_pct=live_series["trend_7d_pct"],
+                )
+        detail_mode = "stored live" if source_mode == "live" else "historical"
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"No {detail_mode} observations found for route='{route}' "
+                f"in the requested window."
+            ),
+        )
+
+    # ── Path B2: Individual route from fare_observations ─────────────────────
+    if not obs_rows_for_fallback:
         detail_mode = "stored live" if source_mode == "live" else "historical"
         raise HTTPException(
             status_code=404,
@@ -1126,6 +1179,31 @@ def get_index_history(
     series_source = "fare_observations_live" if using_live else "fare_observations_sample"
     series_mode = "live_history" if using_live else "simulated"
 
+    # Strict live collection-date grouping (default for live observations)
+    if using_live and group_by == "collection_date":
+        live_series = compute_live_index_series(origin=origin, destination=dest, days=days)
+        if not live_series["data_points"]:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No valid live observations found for route='{route}'.",
+            )
+        return IndexHistoryResponse(
+            route=route,
+            days=days,
+            base_value=100.0,
+            base_period_date=live_series["base_period_date"],
+            data_source=live_series["data_source"],
+            data_mode=live_series["data_mode"],
+            num_observations=live_series["num_observations"],
+            live_observations=live_obs_count,
+            sample_observations=sample_obs_count,
+            sufficient_for_trend=live_series["sufficient_for_trend"],
+            period_series_note=live_series["period_series_note"],
+            data_points=[IndexDataPoint(**p) for p in live_series["data_points"]],
+            current_index=live_series["current_index"],
+            trend_7d_pct=live_series["trend_7d_pct"],
+        )
+
     # Cross-source deduplication: keep lowest fare per physical (flight_number, departure_date)
     best_by_flight: dict[tuple[str, date], FareObservation] = {}
     for r in obs_rows_for_fallback:
@@ -1136,7 +1214,7 @@ def get_index_history(
 
     deduped_obs = list(best_by_flight.values())
 
-    # Group strictly by departure_date ascending for non-basket / live-only routes
+    # Group strictly by departure_date ascending for sample routes or explicit group_by=departure_date
     by_date: dict[date, list[float]] = {}
     for r in deduped_obs:
         by_date.setdefault(r.departure_date, []).append(float(r.price))
@@ -1222,10 +1300,15 @@ def get_booking_window_index(
         default="ALL",
         description="'ALL' across all routes, or a route pair like 'DEL-BOM'",
     ),
+    source_mode: str = Query(
+        default="auto",
+        pattern="^(auto|live|sample)$",
+        description="Data filter: 'auto' (prefers sample if present else live, never mixed), 'live', or 'sample'",
+    ),
 ):
     """
     Returns average/min/max fares and a 14-day-indexed curve across booking
-    windows (1, 3, 7, 14, 30, 60, 90 days before departure).
+    windows. Never mixes live and sample observations.
     """
     from index_calculation.calculator import compute_booking_window_summary
 
@@ -1241,18 +1324,58 @@ def get_booking_window_index(
             )
         origin, dest = parts[0], parts[1]
 
-    points = compute_booking_window_summary(origin=origin, destination=dest)
+    effective_mode = source_mode
+    if source_mode == "auto":
+        db = _db()
+        try:
+            q_sample = db.query(func.count(FareObservation.id)).filter(
+                FareObservation.is_valid == True,
+                FareObservation.source.notin_(_LIVE_SOURCES),
+            )
+            q_live = db.query(func.count(FareObservation.id)).filter(
+                FareObservation.is_valid == True,
+                FareObservation.source.in_(_LIVE_SOURCES),
+            )
+            if origin and dest:
+                q_sample = q_sample.filter(
+                    FareObservation.origin == origin,
+                    FareObservation.destination == dest,
+                )
+                q_live = q_live.filter(
+                    FareObservation.origin == origin,
+                    FareObservation.destination == dest,
+                )
+            sample_cnt = q_sample.scalar() or 0
+            live_cnt = q_live.scalar() or 0
+        finally:
+            db.close()
+        if sample_cnt == 0 and live_cnt > 0:
+            effective_mode = "live"
+        else:
+            effective_mode = "sample"
+
+    points = compute_booking_window_summary(
+        origin=origin,
+        destination=dest,
+        source_mode=effective_mode,
+    )
     if not points:
+        detail_mode = "live booking-window" if effective_mode == "live" else "booking-window"
         raise HTTPException(
             status_code=404,
-            detail=f"No booking-window observations found for route='{route}'.",
+            detail=f"No {detail_mode} observations found for route='{route}'.",
         )
 
+    is_live = effective_mode == "live"
     return BookingWindowResponse(
         route=route,
         reference_window_days=14,
-        data_mode="simulated",
-        data_provider="Stored Fare Observations (Sample / Historical)",
+        data_mode="live" if is_live else "simulated",
+        data_provider=(
+            "Stored Live Fare Observations"
+            if is_live
+            else "Stored Fare Observations (Sample / Historical)"
+        ),
         windows=[BookingWindowPoint(**p) for p in points],
     )
 
@@ -1262,17 +1385,74 @@ def get_booking_window_index(
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.get("/api/analytics/summary", response_model=AnalyticsSummaryResponse, tags=["Analytics"])
-def get_analytics_summary():
+def get_analytics_summary(
+    source_mode: str = Query(
+        default="auto",
+        pattern="^(auto|live|sample)$",
+        description="Data filter: 'auto' (live-only when daily_price_index is empty), 'live', or 'sample'",
+    ),
+):
     """
     Returns KPI metrics for the dashboard:
     - Current composite RAPI index value
-    - 7-day index trend
+    - 7-day / recent index trend
     - Cheapest, most expensive, and most volatile routes
     - Per-route breakdown
-    - Source price comparison (which aggregator is cheapest on average)
+    - Source price comparison
+
+    In `live` mode (and in `auto` mode when `daily_price_index` has 0 rows),
+    all KPIs are calculated strictly from `LIVE_SOURCES` rows in
+    `fare_observations` — never from synthetic or fallback data.
     """
+    from index_calculation.calculator import compute_live_analytics_summary
+
     today = date.today()
     week_ago = today - timedelta(days=7)
+
+    use_live_only = (source_mode == "live")
+    if source_mode == "auto":
+        db_check = _db()
+        try:
+            idx_total = db_check.query(func.count(DailyPriceIndex.id)).scalar() or 0
+        finally:
+            db_check.close()
+        if idx_total == 0:
+            use_live_only = True
+
+    if use_live_only:
+        live_summary = compute_live_analytics_summary()
+        return AnalyticsSummaryResponse(
+            computed_at=datetime.utcnow(),
+            data_mode=live_summary["data_mode"],
+            base_period_date=live_summary["base_period_date"],
+            composite_index=live_summary["composite_index"],
+            index_trend_7d_pct=live_summary["index_trend_7d_pct"],
+            cheapest_route=(
+                RouteKPI(**live_summary["cheapest_route"])
+                if live_summary["cheapest_route"]
+                else None
+            ),
+            most_expensive_route=(
+                RouteKPI(**live_summary["most_expensive_route"])
+                if live_summary["most_expensive_route"]
+                else None
+            ),
+            most_volatile_route=(
+                RouteKPI(**live_summary["most_volatile_route"])
+                if live_summary["most_volatile_route"]
+                else None
+            ),
+            route_breakdown=[RouteKPI(**r) for r in live_summary["route_breakdown"]],
+            source_comparison=[
+                SourceBreakdown(**s) for s in live_summary["source_comparison"]
+            ],
+            total_observations=live_summary["total_observations"],
+            total_routes=live_summary["total_routes"],
+            total_airlines=live_summary["total_airlines"],
+            collection_dates_count=live_summary["collection_dates_count"],
+            routes_with_trend_history=live_summary["routes_with_trend_history"],
+            period_note=live_summary["period_note"],
+        )
 
     db = _db()
     try:
@@ -1392,6 +1572,7 @@ def get_analytics_summary():
 
     return AnalyticsSummaryResponse(
         computed_at=datetime.utcnow(),
+        data_mode="simulated" if composite_index is not None else "none",
         base_period_date=base_period_date,
         composite_index=composite_index,
         index_trend_7d_pct=trend_7d,

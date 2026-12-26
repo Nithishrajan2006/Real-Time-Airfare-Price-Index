@@ -816,12 +816,22 @@ class SerpApiGoogleFlightsAdapter(AggregatorAdapter):
                 }
             )
 
-        parsed_options.sort(key=lambda o: o["price"])
+        # Compute true cheapest fare across ALL providers first, then sort
+        # official operating airline options ahead of third-party OTAs.
         if parsed_options:
-            min_price = parsed_options[0]["price"]
+            min_price = min(o["price"] for o in parsed_options)
             for o in parsed_options:
                 o["is_cheapest"] = o["price"] == min_price
                 o["price_diff_from_cheapest"] = round(o["price"] - min_price, 2)
+            parsed_options.sort(key=lambda o: (not o["is_airline"], o["price"]))
+
+        official_with_link = next(
+            (
+                o for o in parsed_options
+                if o["is_airline"] and o["booking_url"] and o["booking_method"] in ("POST", "GET")
+            ),
+            None,
+        )
 
         return {
             "origin": origin.upper().strip(),
@@ -830,6 +840,10 @@ class SerpApiGoogleFlightsAdapter(AggregatorAdapter):
             "data_source": "Google Flights (SerpApi)",
             "google_flights_url": gf_url,
             "fetched_at": datetime.now(timezone.utc).replace(tzinfo=None),
+            "has_official_airline_link": official_with_link is not None,
+            "official_airline_provider": (
+                official_with_link["provider"] if official_with_link else None
+            ),
             "options": parsed_options,
         }
 
