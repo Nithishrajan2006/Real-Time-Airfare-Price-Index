@@ -25,7 +25,7 @@ class Settings:
 
     # ── Database ─────────────────────────────────────────────────────────────
     # Default: SQLite for zero-setup local dev.
-    # Switch to postgresql+asyncpg://user:pass@host/db for production.
+    # Switch to postgresql+psycopg://user:pass@host/db for production (sync SQLAlchemy).
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{_ROOT / 'airfare_index.db'}",
